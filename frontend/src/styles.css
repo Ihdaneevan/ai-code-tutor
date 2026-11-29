@@ -95,3 +95,27 @@
 .learning-actions .learning-completed{background:linear-gradient(110deg,#319b72,#59bd91)}
 @media(max-width:850px){.learning-layout{grid-template-columns:1fr}.learning-sidebar{position:static}.learning-lesson-link{display:inline-flex;width:calc(50% - 5px);vertical-align:top;margin-right:5px}}
 @media(max-width:520px){.learning-content{padding:16px}.learning-detail-heading{flex-direction:column}.learning-detail-heading h1{font-size:22px}.learning-lesson-link{width:100%;margin-right:0}.learning-task{grid-template-columns:1fr}.learning-task .btn-outline{justify-self:start}.learning-actions{display:grid;grid-template-columns:1fr 1fr}.learning-actions button:nth-child(2){grid-column:1/-1;grid-row:1}}
+
+
+/* Unified learning dashboard and reliable editor caret */
+.profile-stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 18px;
+}
+.profile-stat-row > div { min-width: 0; }
+.play-code, .answer-area, .learning-task textarea,
+.chat-input-area textarea {
+  caret-color: #6c3ce9;
+  cursor: text;
+}
+.monaco-editor .cursor,
+.monaco-editor .cursors-layer .cursor {
+  opacity: 1 !important;
+}
+.monaco-editor .inputarea {
+  caret-color: #6c3ce9 !important;
+}
+@media (max-width: 760px) {
+  .profile-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

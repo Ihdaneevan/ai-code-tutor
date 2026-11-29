@@ -5,6 +5,7 @@ import {
   Bot, UserRound, Lightbulb, Terminal, LoaderCircle, Trash2
 } from 'lucide-react';
 import { tutorRequest } from '../lib/api';
+import { recordActivity } from '../lib/progress';
 
 const starters = {
   python: 'def add_numbers(a, b):\n    result = a + b\n    return result\n\nprint(add_numbers(5, 3))',
@@ -122,6 +123,7 @@ export default function Tutor() {
 
   const submit = async (prompt = task) => {
     if (busy || !prompt.trim()) return;
+    recordActivity(true);
     setBusy(true);
     setMessages((m) => [...m, { role: 'user', content: prompt }]);
     try {
@@ -144,6 +146,7 @@ export default function Tutor() {
 
   const runCode = async () => {
     if (running) return;
+    recordActivity(true);
     setPreview('');
     setOutput('Starting code runner...');
     setRunning(true);
@@ -284,6 +287,10 @@ export default function Tutor() {
                 scrollBeyondLastLine: false,
                 wordWrap: 'on',
                 roundedSelection: true,
+                cursorBlinking: 'solid',
+                cursorStyle: 'line',
+                cursorWidth: 2,
+                renderLineHighlight: 'all',
                 automaticLayout: true
               }}
             />

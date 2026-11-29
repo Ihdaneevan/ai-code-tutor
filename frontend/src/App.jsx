@@ -1,18 +1,62 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Routes, Route, useNavigate } from 'react-router-dom';
+import { NavLink, Routes, Route, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, BrainCircuit, ChartNoAxesCombined, Code2, House, LogOut, Menu, Play, Settings, Sparkles, Trophy, UserRound, X, ChevronRight, Flame, Terminal, Lightbulb, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Tutor from './pages/Tutor';
+import { readProgressSnapshot, recordActivity, getStreak } from './lib/progress';
 
 const links = [
   ['Overview','/dashboard',House],['AI Tutor','/tutor',BrainCircuit],['Learn','/learn',BookOpen],['Practice','/practice',Trophy],['Playground','/playground',Code2],['Profile','/profile',UserRound]
 ];
 const lessons = ['Python Fundamentals','Variables & Data Types','Conditional Statements','Loops and Functions'];
-function Sidebar({open,onClose,studentName}) { const initials=(studentName.trim()[0]||"S").toUpperCase(); return <><div className={`mobile-scrim ${open?'show':''}`} onClick={onClose}/><aside className={`sidebar ${open?'open':''}`}><div className="brand"><div className="brand-mark"><Code2 size={22}/></div><span>code<span className="brand-accent">buddy</span></span><button className="icon-btn close-nav" onClick={onClose}><X/></button></div><div className="side-label">WORKSPACE</div><nav>{links.map(([label,path,Icon])=><NavLink key={path} to={path} onClick={onClose} className={({isActive})=>`nav-link ${isActive?'active':''}`}><Icon size={18}/><span>{label}</span>{label==='AI Tutor'&&<span className="new-pill">AI</span>}</NavLink>)}</nav><div className="sidebar-bottom"><div className="streak-card"><div className="streak-icon"><Flame size={19}/></div><div><b>3 day streak!</b><small>Keep your momentum going.</small></div></div><div className="profile-mini"><div className="avatar">{initials}</div><div className="profile-mini-text"><b>{studentName}</b><small>Free learner</small></div><Settings size={17} className="muted"/></div></div></aside></> }
-function Topbar({onMenu}) { return <header className="topbar"><button className="icon-btn menu-btn" onClick={onMenu}><Menu/></button><div className="crumb">Workspace <ChevronRight size={14}/> <b>Overview</b></div><div className="top-actions"><span className="status-dot"/> <span className="online-text">AI tutor online</span><div className="avatar">S</div></div></header> }
-function Layout({children,studentName}) { const [open,setOpen]=useState(false); return <div className="app-shell"><Sidebar open={open} onClose={()=>setOpen(false)} studentName={studentName}/><main className="main-area"><Topbar onMenu={()=>setOpen(true)}/><div className="page-wrap">{children}</div></main></div> }
+
+function useProgressSnapshot() {
+  const [snapshot, setSnapshot] = useState(readProgressSnapshot);
+  useEffect(() => {
+    const refresh = () => setSnapshot(readProgressSnapshot());
+    window.addEventListener('codebuddy:progress', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('codebuddy:progress', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+  return snapshot;
+}
+
+
+function Sidebar({open,onClose,studentName}) { const initials=(studentName.trim()[0]||"S").toUpperCase(); const snapshot=useProgressSnapshot(); const streak=getStreak(snapshot.activity); return <><div className={`mobile-scrim ${open?'show':''}`} onClick={onClose}/><aside className={`sidebar ${open?'open':''}`}><div className="brand"><div className="brand-mark"><Code2 size={22}/></div><span>code<span className="brand-accent">buddy</span></span><button className="icon-btn close-nav" onClick={onClose}><X/></button></div><div className="side-label">WORKSPACE</div><nav>{links.map(([label,path,Icon])=><NavLink key={path} to={path} onClick={onClose} className={({isActive})=>`nav-link ${isActive?'active':''}`}><Icon size={18}/><span>{label}</span>{label==='AI Tutor'&&<span className="new-pill">AI</span>}</NavLink>)}</nav><div className="sidebar-bottom"><div className="streak-card"><div className="streak-icon"><Flame size={19}/></div><div><b>{streak} day{streak===1?'':'s'} streak!</b><small>Keep your momentum going.</small></div></div><div className="profile-mini"><div className="avatar">{initials}</div><div className="profile-mini-text"><b>{studentName}</b><small>Free learner</small></div><Settings size={17} className="muted"/></div></div></aside></> }
+function Topbar({onMenu,studentName}) { const initials=(studentName.trim()[0]||"S").toUpperCase(); return <header className="topbar"><button className="icon-btn menu-btn" onClick={onMenu}><Menu/></button><div className="crumb">Workspace <ChevronRight size={14}/> <b>Overview</b></div><div className="top-actions"><span className="status-dot"/> <span className="online-text">AI tutor online</span><div className="avatar">{initials}</div></div></header> }
+function Layout({children,studentName}) { const [open,setOpen]=useState(false); return <div className="app-shell"><Sidebar open={open} onClose={()=>setOpen(false)} studentName={studentName}/><main className="main-area"><Topbar onMenu={()=>setOpen(true)} studentName={studentName}/><div className="page-wrap">{children}</div></main></div> }
 function Stat({icon,label,value,detail,kind='purple'}) { const Icon=icon; return <div className="stat-card"><div className={`stat-icon ${kind}`}><Icon size={20}/></div><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></div> }
-function Dashboard(){const navigate=useNavigate();const [done,setDone]=useState(Number(localStorage.getItem('lessonsDone')||2));return <><section className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> YOUR LEARNING SPACE</div><h1>Welcome back, <span>Student!</span> 👋</h1><p>Every expert was once a beginner. Ready to write something amazing?</p></div><button className="btn-primary" onClick={()=>navigate('/tutor')}><Sparkles size={17}/> Open AI Tutor</button></section><section className="stats-grid"><Stat icon={Code2} label="Coding sessions" value="18" detail="↑ 4 this week"/><Stat icon={Trophy} label="Problems solved" value="32" detail="You're doing great!" kind="pink"/><Stat icon={Flame} label="Learning streak" value="3 days" detail="Personal best: 7 days" kind="orange"/><Stat icon={ChartNoAxesCombined} label="Learning progress" value={`${Math.min(done*12,100)}%`} detail="Keep moving forward" kind="green"/></section><section className="dashboard-grid"><div className="panel progress-panel"><div className="panel-heading"><div><span className="eyebrow">YOUR JOURNEY</span><h2>Learning progress</h2></div><span className="tag">This month</span></div><div className="progress-overview"><div className="progress-ring"><div><b>{Math.min(done*12,100)}%</b><small>completed</small></div></div><div className="progress-legend"><div><i className="dot purple-dot"/> <span>Lessons completed</span><b>{done}</b></div><div><i className="dot pink-dot"/> <span>In progress</span><b>4</b></div><div><i className="dot pale-dot"/> <span>Coming up</span><b>8</b></div></div></div><div className="weekly-bars"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>{[35,65,45,85,55,95,25].map((n,i)=><div className="bar-track" key={i}><i style={{height:`${n}%`}}/></div>)}</div></div><div className="panel challenge-panel"><div className="challenge-glow"><div className="challenge-icon"><Zap size={24}/></div><span className="tag tag-white">DAILY CHALLENGE</span><h2>Think like a programmer.</h2><p>Solve one small problem today and build a habit that lasts.</p><button className="btn-white" onClick={()=>navigate('/practice')}>Take the challenge <ChevronRight size={16}/></button></div></div></section><section className="bottom-grid"><div className="panel"><div className="panel-heading"><div><span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Continue learning</h2></div><button className="text-btn" onClick={()=>navigate('/learn')}>View all <ChevronRight size={15}/></button></div><div className="lesson-list">{lessons.slice(0,3).map((x,i)=><div className="lesson-row" key={x}><div className={`lesson-icon lesson-${i}`}><Code2 size={19}/></div><div className="lesson-info"><b>{x}</b><small>{i===0?'8 lessons · Beginner':i===1?'5 lessons · Beginner':'6 lessons · Beginner'}</small></div><div className="lesson-progress"><div><i style={{width:`${[70,35,0][i]}%`}}/></div><small>{[70,35,0][i]}%</small></div><button className="round-arrow" onClick={()=>navigate('/learn')}><ChevronRight size={17}/></button></div>)}</div></div><div className="panel recommendation"><div className="panel-heading"><div><span className="eyebrow">MADE FOR YOU</span><h2>Quick tip</h2></div><Lightbulb className="tip-bulb"/></div><p className="tip-quote">“Don't just read code. Predict what it will do, run it, and compare your result.”</p><button className="text-btn" onClick={()=>navigate('/tutor')}>Try it with AI Tutor <ChevronRight size={15}/></button></div></section></>}
+function Dashboard({studentName}) {
+  const navigate=useNavigate();
+  const snapshot=useProgressSnapshot();
+  const totalLessons=LEARN_COURSES.reduce((sum,course)=>sum+course.lessons.length,0);
+  const lessonDone=snapshot.lessons.length;
+  const percent=totalLessons?Math.round(lessonDone/totalLessons*100):0;
+  const practiceDone=snapshot.practice.completed?.length||0;
+  const streak=getStreak(snapshot.activity);
+  const weeklyLabels=['MON','TUE','WED','THU','FRI','SAT','SUN'];
+  const weeklyCounts=weeklyLabels.map((_,i)=>{
+    const d=new Date(); const mondayOffset=(d.getDay()+6)%7; d.setDate(d.getDate()-mondayOffset+i);
+    const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return snapshot.activity.includes(key)?100:8;
+  });
+  const continueCourses=LEARN_COURSES.slice(0,3);
+  return <>
+    <section className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> YOUR LEARNING SPACE</div><h1>Welcome back, <span>{studentName}!</span> 👋</h1><p>Every expert was once a beginner. Ready to write something amazing?</p></div><button className="btn-primary" onClick={()=>navigate('/tutor')}><Sparkles size={17}/> Open AI Tutor</button></section>
+    <section className="stats-grid">
+      <Stat icon={Code2} label="Coding sessions" value={snapshot.sessions} detail="Your editor and tutor activity"/>
+      <Stat icon={Trophy} label="Problems solved" value={practiceDone} detail={`${snapshot.practice.xp||0} XP earned`} kind="pink"/>
+      <Stat icon={Flame} label="Learning streak" value={`${streak} day${streak===1?'':'s'}`} detail="Based on your activity" kind="orange"/>
+      <Stat icon={ChartNoAxesCombined} label="Learning progress" value={`${percent}%`} detail={`${lessonDone} of ${totalLessons} lessons`} kind="green"/>
+    </section>
+    <section className="dashboard-grid"><div className="panel progress-panel"><div className="panel-heading"><div><span className="eyebrow">YOUR JOURNEY</span><h2>Learning progress</h2></div><span className="tag">All courses</span></div><div className="progress-overview"><div className="progress-ring" style={{background:`conic-gradient(#7547df 0 ${percent}%,#f1eafe ${percent}% 100%)`}}><div><b>{percent}%</b><small>completed</small></div></div><div className="progress-legend"><div><i className="dot purple-dot"/> <span>Lessons completed</span><b>{lessonDone}</b></div><div><i className="dot pink-dot"/> <span>Practice challenges</span><b>{practiceDone}</b></div><div><i className="dot pale-dot"/> <span>Lessons remaining</span><b>{Math.max(0,totalLessons-lessonDone)}</b></div></div></div><div className="weekly-bars">{weeklyLabels.map((label,i)=><span key={label}>{label}</span>)}{weeklyCounts.map((n,i)=><div className="bar-track" key={i}><i style={{height:`${n}%`}}/></div>)}</div></div><div className="panel challenge-panel"><div className="challenge-glow"><div className="challenge-icon"><Zap size={24}/></div><span className="tag tag-white">DAILY CHALLENGE</span><h2>Think like a programmer.</h2><p>Solve a practice problem today and build a habit that lasts.</p><button className="btn-white" onClick={()=>navigate('/practice')}>Go to practice <ChevronRight size={16}/></button></div></div></section>
+    <section className="bottom-grid"><div className="panel"><div className="panel-heading"><div><span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Continue learning</h2></div><button className="text-btn" onClick={()=>navigate('/learn')}>View all <ChevronRight size={15}/></button></div><div className="lesson-list">{continueCourses.map((course,i)=>{const done=course.lessons.filter((_,j)=>snapshot.lessons.includes(`${course.id}:${j}`)).length;const pct=Math.round(done/course.lessons.length*100);return <div className="lesson-row" key={course.id}><div className={`lesson-icon lesson-${i}`}><Code2 size={19}/></div><div className="lesson-info"><b>{course.name}</b><small>{course.lessons.length} lessons · {course.level}</small></div><div className="lesson-progress"><div><i style={{width:`${pct}%`}}/></div><small>{pct}%</small></div><button className="round-arrow" aria-label={`Continue ${course.name}`} onClick={()=>navigate(`/learn?course=${course.id}`)}><ChevronRight size={17}/></button></div>})}</div></div><div className="panel recommendation"><div className="panel-heading"><div><span className="eyebrow">MADE FOR YOU</span><h2>Quick tip</h2></div><Lightbulb className="tip-bulb"/></div><p className="tip-quote">“Don't just read code. Predict what it will do, run it, and compare your result.”</p><button className="text-btn" onClick={()=>navigate('/tutor')}>Try it with AI Tutor <ChevronRight size={15}/></button></div></section>
+  </>;
+}
+
 const LEARN_COURSES = [
   { id:'python', name:'Python Fundamentals', level:'Beginner', description:'Learn variables, data types, input and output.', lessons:[
     {title:'Getting started with Python',duration:'5 min',intro:'Python is a beginner-friendly programming language. A Python program is a set of instructions that the computer executes from top to bottom.',sections:[['Your first program','The print() function displays information on the screen.'],['Remember','Python is case-sensitive. print and Print are different names.']],code:'print("Hello, CodeBuddy!")',output:'Hello, CodeBuddy!',task:'Change the program to print your name.'},
@@ -53,6 +97,7 @@ const LEARN_COURSES = [
 ];
 
 function Learn(){
+  const [searchParams,setSearchParams]=useSearchParams();
   const [filter,setFilter]=useState('All');
   const [activeCourseId,setActiveCourseId]=useState(null);
   const [activeLessonIndex,setActiveLessonIndex]=useState(0);
@@ -60,6 +105,7 @@ function Learn(){
   const [showTask,setShowTask]=useState(false);
   const [taskAnswer,setTaskAnswer]=useState('');
   const activeCourse=LEARN_COURSES.find(c=>c.id===activeCourseId);
+  useEffect(()=>{const requested=searchParams.get('course');if(requested&&LEARN_COURSES.some(c=>c.id===requested)){setActiveCourseId(requested);setActiveLessonIndex(0);}},[searchParams]);
   const activeLesson=activeCourse?.lessons[activeLessonIndex];
   const lessonKey=(courseId,index)=>`${courseId}:${index}`;
   const completedForCourse=activeCourse?activeCourse.lessons.filter((_,i)=>completed.includes(lessonKey(activeCourse.id,i))).length:0;
@@ -67,10 +113,10 @@ function Learn(){
     if(!activeCourse)return;
     const key=lessonKey(activeCourse.id,activeLessonIndex);
     const next=completed.includes(key)?completed.filter(x=>x!==key):[...completed,key];
-    setCompleted(next);localStorage.setItem('codebuddyCompletedLessons',JSON.stringify(next));
+    setCompleted(next);localStorage.setItem('codebuddyCompletedLessons',JSON.stringify(next));recordActivity(false);
   }
-  function openCourse(course){setActiveCourseId(course.id);setActiveLessonIndex(0);setShowTask(false);setTaskAnswer('');}
-  function closeCourse(){setActiveCourseId(null);setShowTask(false);}
+  function openCourse(course){setActiveCourseId(course.id);setActiveLessonIndex(0);setShowTask(false);setTaskAnswer('');setSearchParams({course:course.id});}
+  function closeCourse(){setActiveCourseId(null);setShowTask(false);setSearchParams({});}
   function goLesson(index){setActiveLessonIndex(index);setShowTask(false);setTaskAnswer('');}
   if(activeCourse&&activeLesson){
     const isDone=completed.includes(lessonKey(activeCourse.id,activeLessonIndex));
@@ -228,6 +274,7 @@ function Practice() {
       setFeedback({ kind: 'warning', title: 'Answer required', message: 'Write your complete Python solution before checking it.' });
       return;
     }
+    recordActivity(true);
     setChecking(true);
     setFeedback(null);
     setStatus('Loading Python runtime...');
@@ -235,6 +282,7 @@ function Practice() {
       const results = await runPracticePython(answer, question.tests, setStatus);
       const passed = results.filter((item) => item.passed).length;
       const allPassed = passed === question.tests.length;
+      if (allPassed) recordActivity(false);
       const alreadyCompleted = progress.completed.includes(level);
       let nextProgress = progress;
 
@@ -244,7 +292,7 @@ function Practice() {
           xp: progress.xp + question.xp,
         };
         setProgress(nextProgress);
-        localStorage.setItem('codebuddyPracticeProgress', JSON.stringify(nextProgress));
+        localStorage.setItem('codebuddyPracticeProgress', JSON.stringify(nextProgress));recordActivity(false);
       }
 
       setFeedback({
@@ -409,9 +457,11 @@ function Playground() {
       const result = await runPlaygroundCode(language, code, stdin);
       setOutput(result || '(Program finished with no output.)');
       setStatus('Finished');
+      recordActivity(true);
     } catch (error) {
       setOutput(error.message || 'An unexpected execution error occurred.');
       setStatus('Error');
+      recordActivity(true);
     } finally {
       setRunning(false);
     }
@@ -494,22 +544,26 @@ function Profile({studentName,onSaveName}){
   const [editing,setEditing]=useState(false);
   const [draftName,setDraftName]=useState(studentName);
   const [error,setError]=useState('');
+  const snapshot=useProgressSnapshot();
   useEffect(()=>{setDraftName(studentName)},[studentName]);
   const initials=(studentName.trim()[0]||'S').toUpperCase();
+  const totalLessons=LEARN_COURSES.reduce((sum,course)=>sum+course.lessons.length,0);
+  const completedLessons=snapshot.lessons.length;
+  const completedChallenges=snapshot.practice.completed?.length||0;
+  const streak=getStreak(snapshot.activity);
   function saveProfile(event){
     event.preventDefault();
     const cleanName=draftName.trim();
     if(!cleanName){setError('Please enter your name.');return;}
-    onSaveName(cleanName);
-    setEditing(false);
-    setError('');
+    onSaveName(cleanName);setEditing(false);setError('');
   }
   return <>
     <div className="page-title"><div className="eyebrow">YOUR CODING IDENTITY</div><h1>{studentName} <span>profile</span></h1><p>Celebrate your progress and see how far you've come.</p></div>
-    <div className="panel profile-card"><div className="profile-cover"/><div className="profile-details"><div className="avatar avatar-large">{initials}</div><div><h2>{studentName}</h2><p>Curious learner · Joined recently</p></div><button className="btn-outline edit-btn" onClick={()=>{setDraftName(studentName);setError('');setEditing(true)}}>Edit profile</button></div><div className="profile-stat-row"><div><b>18</b><small>Coding sessions</small></div><div><b>32</b><small>Problems solved</small></div><div><b>3 days</b><small>Current streak</small></div></div></div>
-    <div className="panel achievements-panel"><h2>Achievements</h2><div className="badge-grid"><div>🌱<b>First Steps</b><small>Started learning</small></div><div>⚡<b>Quick Learner</b><small>Finished 5 lessons</small></div><div>🏆<b>Problem Solver</b><small>Solved 10 problems</small></div></div></div>
+    <div className="panel profile-card"><div className="profile-cover"/><div className="profile-details"><div className="avatar avatar-large">{initials}</div><div><h2>{studentName}</h2><p>Curious learner · Your learning journey</p></div><button className="btn-outline edit-btn" onClick={()=>{setDraftName(studentName);setError('');setEditing(true)}}>Edit profile</button></div><div className="profile-stat-row"><div><b>{snapshot.sessions}</b><small>Coding sessions</small></div><div><b>{completedChallenges}</b><small>Problems solved</small></div><div><b>{streak} days</b><small>Current streak</small></div><div><b>{completedLessons}/{totalLessons}</b><small>Lessons completed</small></div><div><b>{snapshot.practice.xp||0} XP</b><small>Total score</small></div></div></div>
+    <div className="panel achievements-panel"><h2>Achievements</h2><div className="badge-grid"><div>🌱<b>First Steps</b><small>{completedLessons>0?'Started learning':'Complete your first lesson'}</small></div><div>⚡<b>Quick Learner</b><small>{completedLessons>=5?'Finished 5 lessons':`${Math.max(0,5-completedLessons)} lessons to go`}</small></div><div>🏆<b>Problem Solver</b><small>{completedChallenges>=3?'Solved 3 challenges':`${Math.max(0,3-completedChallenges)} challenges to go`}</small></div></div></div>
     {editing&&<div className="profile-modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setEditing(false)}}><section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title"><div className="profile-modal-head"><div><span className="eyebrow">YOUR CODING IDENTITY</span><h2 id="edit-profile-title">Edit profile</h2></div><button className="icon-btn" aria-label="Close" onClick={()=>setEditing(false)}><X size={19}/></button></div><form onSubmit={saveProfile}><label htmlFor="profile-name">Student name</label><input id="profile-name" className="input profile-name-input" autoFocus maxLength={40} value={draftName} onChange={event=>{setDraftName(event.target.value);setError('')}} placeholder="Enter your name"/>{error&&<p className="profile-form-error">{error}</p>}<div className="profile-modal-actions"><button type="button" className="btn-outline" onClick={()=>setEditing(false)}>Cancel</button><button type="submit" className="btn-primary">Save Changes</button></div></form></section></div>}
   </>;
 }
+
 function Auth(){const [mode,setMode]=useState('login');const [email,setEmail]=useState('');const [name,setName]=useState('');const [message,setMessage]=useState('');return <div className="auth-screen"><div className="auth-card"><div className="brand auth-brand"><div className="brand-mark"><Code2/></div><span>code<span className="brand-accent">buddy</span></span></div><div className="eyebrow">YOUR CODING JOURNEY STARTS HERE</div><h1>{mode==='login'?'Welcome back':mode==='register'?'Create your account':'Reset your password'}</h1><p>{mode==='login'?'Sign in to continue learning with your AI tutor.':'A little progress every day adds up.'}</p>{mode==='register'&&<input className="input" placeholder="Your name" value={name} onChange={e=>setName(e.target.value)}/>}<input className="input" type="email" placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)}/>{mode!=='forgot'&&<input className="input" type="password" placeholder="Password"/>}<button className="btn-primary auth-submit" onClick={()=>{if(!email.includes('@')){setMessage('Please enter a valid email address.');return}localStorage.setItem('studentEmail',email);if(name)localStorage.setItem('studentName',name);setMessage(mode==='forgot'?'Demo mode: password reset would be sent by your auth provider.':'Demo sign-in successful! Your dashboard is ready.')}}>{mode==='login'?'Sign in':mode==='register'?'Create account':'Send reset link'}</button>{message&&<div className="inline-feedback">{message}</div>}<div className="auth-links"><button onClick={()=>setMode(mode==='forgot'?'login':'forgot')}>{mode==='forgot'?'Back to sign in':'Forgot password?'}</button><span>·</span><button onClick={()=>setMode(mode==='register'?'login':'register')}>{mode==='register'?'Sign in':'Create account'}</button></div><small className="demo-label">DEMO AUTHENTICATION · CONNECT FIREBASE AUTH FOR PRODUCTION</small></div></div>}
-export default function App(){const [authenticated,setAuthenticated]=useState(true);const [studentName,setStudentName]=useState(()=>localStorage.getItem('studentName')||'Student');useEffect(()=>{document.title='CodeBuddy — AI Code Tutor'},[]);function saveStudentName(name){localStorage.setItem('studentName',name);setStudentName(name)}if(!authenticated)return <Auth/>;return <Layout studentName={studentName}><Routes><Route path="/" element={<Dashboard/>}/><Route path="/dashboard" element={<Dashboard/>}/><Route path="/tutor" element={<Tutor/>}/><Route path="/learn" element={<Learn/>}/><Route path="/practice" element={<Practice/>}/><Route path="/playground" element={<Playground/>}/><Route path="/profile" element={<Profile studentName={studentName} onSaveName={saveStudentName}/>}/><Route path="/login" element={<Auth/>}/><Route path="*" element={<Dashboard/>}/></Routes><footer className="footer">Made for curious minds <span>♥</span> · CodeBuddy AI Tutor</footer></Layout>}
+export default function App(){const [authenticated,setAuthenticated]=useState(true);const [studentName,setStudentName]=useState(()=>localStorage.getItem('studentName')||'Student');useEffect(()=>{document.title='CodeBuddy — AI Code Tutor'},[]);function saveStudentName(name){localStorage.setItem('studentName',name);setStudentName(name)}if(!authenticated)return <Auth/>;return <Layout studentName={studentName}><Routes><Route path="/" element={<Dashboard studentName={studentName}/>}/><Route path="/dashboard" element={<Dashboard studentName={studentName}/>}/><Route path="/tutor" element={<Tutor/>}/><Route path="/learn" element={<Learn/>}/><Route path="/practice" element={<Practice/>}/><Route path="/playground" element={<Playground/>}/><Route path="/profile" element={<Profile studentName={studentName} onSaveName={saveStudentName}/>}/><Route path="/login" element={<Auth/>}/><Route path="*" element={<Dashboard/>}/></Routes><footer className="footer">Made for curious minds <span>♥</span> · CodeBuddy AI Tutor</footer></Layout>}
