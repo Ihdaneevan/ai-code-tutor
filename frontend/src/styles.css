@@ -14,3 +14,21 @@
 .code-preview-wrap{margin:0 12px 14px;border:1px solid #eee8f5;border-radius:9px;overflow:hidden;background:#fff}
 .code-preview-label{padding:8px 10px;background:#faf8ff;color:#8b7ba6;font-size:8px;font-weight:800;letter-spacing:.7px;border-bottom:1px solid #eee8f5}
 .code-preview-frame{display:block;width:100%;height:230px;border:0;background:#fff}
+
+
+/* Practice challenge: real Python test evaluation */
+.practice-hint{font-size:10px;color:#928ba1;margin:-3px 0 12px;line-height:1.5}
+.practice-progress{font-size:10px;color:#7850c9;margin-top:10px}
+.practice-feedback{display:block;border-radius:10px;padding:13px;margin-top:13px;font-size:11px;line-height:1.55}
+.practice-feedback.success{background:#f0fbf5;border:1px solid #d8f1e2;color:#28764e}
+.practice-feedback.error{background:#fff6f5;border:1px solid #f4d9d5;color:#a5443c}
+.practice-feedback.warning{background:#fff9ed;border:1px solid #f4e6c6;color:#966b20}
+.practice-feedback-title{font-weight:800;font-size:12px;margin-bottom:4px}
+.practice-feedback p{margin:0 0 8px}
+.practice-test-list{display:grid;gap:7px;margin-top:10px}
+.practice-test-row{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;border-top:1px solid currentColor;padding-top:7px;opacity:.95}
+.practice-test-row>span:last-child{font-size:10px}
+.practice-test-row code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+.test-pass{font-weight:800;color:#28764e;min-width:58px}
+.test-fail{font-weight:800;color:#b43b34;min-width:58px}
+.practice-feedback.error .test-pass{color:#28764e}
