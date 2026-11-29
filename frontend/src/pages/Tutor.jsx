@@ -33,6 +33,7 @@ function makePythonWorker() {
       let output = '';
       try {
         const pyodide = await getPyodide();
+        self.postMessage({ id, phase: 'ready' });
         pyodide.setStdout({ batched: (text) => { output += text + '\n'; } });
         pyodide.setStderr({ batched: (text) => { output += text + '\n'; } });
         await pyodide.runPythonAsync(code);
@@ -157,6 +158,18 @@ export default function Tutor() {
         const id = ++runIdRef.current;
         worker.onmessage = (event) => {
           if (event.data.id !== id) return;
+          if (event.data.phase === 'ready') {
+            if (timeoutRef.current) clearTimeout(timeoutRef.current);
+            setRunStatus('Running code');
+            timeoutRef.current = setTimeout(() => {
+              worker.terminate();
+              workerRef.current = null;
+              setOutput('Execution stopped: your Python program exceeded the 15-second execution limit.');
+              setRunning(false);
+              setRunStatus('Timed out');
+            }, 15000);
+            return;
+          }
           if (timeoutRef.current) clearTimeout(timeoutRef.current);
           setOutput(event.data.output || '(No output.)');
           setRunning(false);
@@ -168,13 +181,14 @@ export default function Tutor() {
           setRunning(false);
           setRunStatus('Error');
         };
+        setRunStatus('Loading Python runtime');
         timeoutRef.current = setTimeout(() => {
           worker.terminate();
           workerRef.current = null;
-          setOutput('Execution stopped: the program exceeded the 15-second time limit.');
+          setOutput('Python could not finish loading within 90 seconds. Check your internet connection and try again.');
           setRunning(false);
-          setRunStatus('Timed out');
-        }, 15000);
+          setRunStatus('Runtime load timed out');
+        }, 90000);
         worker.postMessage({ id, code });
       } catch (error) {
         setOutput(`Could not start the Python runner: ${error.message}`);
