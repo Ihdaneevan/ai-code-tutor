@@ -33,8 +33,8 @@ function makePythonWorker() {
       let output = '';
       try {
         const pyodide = await getPyodide();
-        pyodide.setStdout({ batched: (text) => { output += text + '\\\\n'; } });
-        pyodide.setStderr({ batched: (text) => { output += text + '\\\\n'; } });
+        pyodide.setStdout({ batched: (text) => { output += text + '\\n'; } });
+        pyodide.setStderr({ batched: (text) => { output += text + '\\n'; } });
         await pyodide.runPythonAsync(code);
         self.postMessage({ id, ok: true, output: output.trimEnd() || '(Program finished with no output.)' });
       } catch (error) {
@@ -59,7 +59,7 @@ function makeJavascriptPreview(code, token) {
         const token = ${JSON.stringify(token)};
         const userCode = ${safeCode};
         const lines = [];
-        const send = () => parent.postMessage({__codebuddy:true, token, output:lines.join('\\\\n')}, '*');
+        const send = () => parent.postMessage({__codebuddy:true, token, output:lines.join('\\n')}, '*');
         const format = (value) => {
           if (typeof value === 'string') return value;
           try { return JSON.stringify(value); } catch (_) { return String(value); }
