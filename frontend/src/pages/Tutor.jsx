@@ -10,7 +10,7 @@ const starters = {
   python: 'def add_numbers(a, b):\n    result = a + b\n    return result\n\nprint(add_numbers(5, 3))',
   java: 'public class Main {\n    public static void main(String[] args) {\n        int a = 5;\n        int b = 3;\n        System.out.println(a + b);\n    }\n}',
   javascript: 'const addNumbers = (a, b) => a + b;\nconsole.log(addNumbers(5, 3));',
-  c: '#include <stdio.h>\nint main() {\n    int a = 5, b = 3;\n    printf("%d\\n", a + b);\n    return 0;\n}',
+  c: '#include <stdio.h>\nint main() {\n    int a = 5, b = 3;\n    printf("%d\n", a + b);\n    return 0;\n}',
   cpp: '#include <iostream>\nusing namespace std;\nint main() {\n    int a = 5, b = 3;\n    cout << a + b << endl;\n    return 0;\n}',
   html: '<h1>Hello, CodeBuddy!</h1>\n<p>My first HTML preview.</p>',
   css: 'body {\n  font-family: Arial, sans-serif;\n  background: #f1eafe;\n  color: #4b2389;\n  padding: 24px;\n}\nh1 { color: #7044cf; }'
@@ -33,8 +33,8 @@ function makePythonWorker() {
       let output = '';
       try {
         const pyodide = await getPyodide();
-        pyodide.setStdout({ batched: (text) => { output += text + '\\n'; } });
-        pyodide.setStderr({ batched: (text) => { output += text + '\\n'; } });
+        pyodide.setStdout({ batched: (text) => { output += text + '\n'; } });
+        pyodide.setStderr({ batched: (text) => { output += text + '\n'; } });
         await pyodide.runPythonAsync(code);
         self.postMessage({ id, ok: true, output: output.trimEnd() || '(Program finished with no output.)' });
       } catch (error) {
@@ -59,7 +59,7 @@ function makeJavascriptPreview(code, token) {
         const token = ${JSON.stringify(token)};
         const userCode = ${safeCode};
         const lines = [];
-        const send = () => parent.postMessage({__codebuddy:true, token, output:lines.join('\\n')}, '*');
+        const send = () => parent.postMessage({__codebuddy:true, token, output:lines.join('\n')}, '*');
         const format = (value) => {
           if (typeof value === 'string') return value;
           try { return JSON.stringify(value); } catch (_) { return String(value); }
@@ -89,7 +89,7 @@ export default function Tutor() {
   const [task, setTask] = useState('Explain this code step by step in simple English.');
   const [messages, setMessages] = useState([{
     role: 'assistant',
-    content: 'Hi! I’m your AI coding tutor. 👋\\n\\nPaste your code, choose what you need help with, and we’ll work through it together. No question is too small!'
+    content: 'Hi! I’m your AI coding tutor. 👋\n\nPaste your code, choose what you need help with, and we’ll work through it together. No question is too small!'
   }]);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
@@ -133,7 +133,7 @@ export default function Tutor() {
     } catch (e) {
       setMessages((m) => [...m, {
         role: 'assistant',
-        content: `I couldn't reach the tutor service. ${e.message}\\n\\nPlease try again.`
+        content: `I couldn't reach the tutor service. ${e.message}\n\nPlease try again.`
       }]);
     } finally {
       setBusy(false);
