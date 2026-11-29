@@ -234,7 +234,191 @@ function Practice() {
   </>;
 }
 
-function Playground(){const [language,setLanguage]=useState('python');const [code,setCode]=useState('name = input("What is your name? ")\nprint(f"Hello, {name}!")');const [output,setOutput]=useState('Your program output will appear here.');return <><div className="page-title"><div className="eyebrow">YOUR CREATIVE SPACE</div><h1>Code <span>playground</span></h1><p>Experiment, explore, and get comfortable writing code.</p></div><div className="panel playground"><div className="editor-toolbar"><div className="editor-file"><span className="file-dot"/> main.{language==='javascript'?'js':language==='cpp'?'cpp':language}</div><select value={language} onChange={e=>setLanguage(e.target.value)}><option value="python">Python</option><option value="javascript">JavaScript</option><option value="java">Java</option><option value="cpp">C++</option><option value="c">C</option></select><button className="btn-primary run-btn" onClick={()=>setOutput('Demo preview: Code editor is ready. Connect a sandboxed execution service to run submitted programs.') }><Play size={15}/> Run</button><button className="btn-outline" onClick={()=>{setCode('');setOutput('Editor cleared.')}}>Clear</button></div><textarea className="play-code" spellCheck="false" value={code} onChange={e=>setCode(e.target.value)}/><div className="console-head"><Terminal size={16}/> OUTPUT CONSOLE</div><pre className="console-output">{output}</pre><div className="demo-note">Demo-safe playground · Real code execution requires an isolated sandbox service.</div></div></>}
+function runPlaygroundCode(language, code, stdin) {
+  return new Promise((resolve, reject) => {
+    const workerSource = language === 'python' ? String.raw`
+      let runtimePromise;
+      async function getRuntime() {
+        if (!runtimePromise) {
+          importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js');
+          runtimePromise = loadPyodide();
+        }
+        return runtimePromise;
+      }
+      self.onmessage = async ({ data }) => {
+        try {
+          const pyodide = await getRuntime();
+          pyodide.globals.set('student_code', data.code);
+          pyodide.globals.set('stdin_data', data.stdin);
+          const runner = [
+            'import sys, io, contextlib, traceback',
+            'sys.stdin = io.StringIO(stdin_data)',
+            'captured = io.StringIO()',
+            'try:',
+            '    with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):',
+            "        exec(compile(student_code, '<playground>', 'exec'), {'__name__': '__main__'})",
+            'except Exception:',
+            '    traceback.print_exc(file=captured)',
+            'captured.getvalue()'
+          ].join('\n');
+          const result = await pyodide.runPythonAsync(runner);
+          self.postMessage({ type: 'done', output: String(result ?? '') });
+          if (result && typeof result.destroy === 'function') result.destroy();
+        } catch (error) {
+          self.postMessage({ type: 'error', error: String(error) });
+        }
+      };
+    ` : String.raw`
+      self.onmessage = ({ data }) => {
+        const output = [];
+        const lines = String(data.stdin || '').split(/\r?\n/);
+        const write = (...values) => output.push(values.map(value => {
+          if (typeof value === 'string') return value;
+          try { return JSON.stringify(value); } catch { return String(value); }
+        }).join(' '));
+        const input = (promptText = '') => {
+          if (promptText) output.push(String(promptText));
+          return lines.length ? lines.shift() : '';
+        };
+        const safeConsole = {
+          log: write, info: write, warn: write, error: write,
+          table: (value) => write(value)
+        };
+        try {
+          const run = new Function('console', 'input', 'print', '"use strict";\n' + data.code);
+          run(safeConsole, input, (...args) => write(...args));
+          self.postMessage({ type: 'done', output: output.join('\n') });
+        } catch (error) {
+          self.postMessage({ type: 'error', error: error && error.stack ? error.stack : String(error) });
+        }
+      };
+    `;
+    const blob = new Blob([workerSource], { type: 'text/javascript' });
+    const workerUrl = URL.createObjectURL(blob);
+    const worker = new Worker(workerUrl);
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      worker.terminate();
+      URL.revokeObjectURL(workerUrl);
+      callback(value);
+    };
+    const timeout = setTimeout(() => {
+      finish(reject, new Error('Execution stopped: your program exceeded the 10-second time limit.'));
+    }, language === 'python' ? 90000 : 10000);
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'done') finish(resolve, data.output);
+      if (data.type === 'error') finish(reject, new Error(data.error));
+    };
+    worker.onerror = (event) => finish(reject, new Error(event.message || 'The code runner could not start.'));
+    worker.postMessage({ code, stdin });
+  });
+}
+
+function Playground() {
+  const [language, setLanguage] = useState('python');
+  const [code, setCode] = useState('name = input("What is your name? ")\nprint(f"Hello, {name}!")');
+  const [stdin, setStdin] = useState('Student');
+  const [output, setOutput] = useState('Run your program to see the output here.');
+  const [status, setStatus] = useState('Ready');
+  const [running, setRunning] = useState(false);
+
+  const runCode = async () => {
+    if (!code.trim()) {
+      setOutput('Please write some code before running.');
+      setStatus('No code');
+      return;
+    }
+    setRunning(true);
+    setStatus(language === 'python' ? 'Loading Python runtime...' : 'Running JavaScript...');
+    setOutput('');
+    try {
+      const result = await runPlaygroundCode(language, code, stdin);
+      setOutput(result || '(Program finished with no output.)');
+      setStatus('Finished');
+    } catch (error) {
+      setOutput(error.message || 'An unexpected execution error occurred.');
+      setStatus('Error');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const clearEditor = () => {
+    setCode('');
+    setOutput('Editor cleared. Write a program and press Run.');
+    setStatus('Ready');
+  };
+
+  const resetEditor = () => {
+    setLanguage('python');
+    setCode('name = input("What is your name? ")\nprint(f"Hello, {name}!")');
+    setStdin('Student');
+    setOutput('Run your program to see the output here.');
+    setStatus('Ready');
+  };
+
+  return <>
+    <div className="page-title">
+      <div className="eyebrow">YOUR CREATIVE SPACE</div>
+      <h1>Code <span>playground</span></h1>
+      <p>Experiment, explore, and get comfortable writing code.</p>
+    </div>
+    <div className="panel playground">
+      <div className="editor-toolbar">
+        <div className="editor-file"><span className="file-dot"/> main.{language === 'javascript' ? 'js' : 'py'}</div>
+        <select value={language} onChange={event => {
+          const next = event.target.value;
+          setLanguage(next);
+          setCode(next === 'javascript'
+            ? 'const name = input("What is your name? ");\nconsole.log(`Hello, ${name}!`);'
+            : 'name = input("What is your name? ")\nprint(f"Hello, {name}!")');
+          setOutput('Run your program to see the output here.');
+          setStatus('Ready');
+        }}>
+          <option value="python">Python</option>
+          <option value="javascript">JavaScript</option>
+          <option value="java" disabled>Java (sandbox required)</option>
+          <option value="cpp" disabled>C++ (sandbox required)</option>
+          <option value="c" disabled>C (sandbox required)</option>
+        </select>
+        <button className="btn-primary run-btn" onClick={runCode} disabled={running}>
+          <Play size={15}/> {running ? 'Running...' : 'Run'}
+        </button>
+        <button className="btn-outline" onClick={clearEditor} disabled={running}>Clear</button>
+        <button className="btn-outline" onClick={resetEditor} disabled={running}>Reset</button>
+      </div>
+      <textarea
+        className="play-code"
+        spellCheck="false"
+        value={code}
+        onChange={event => { setCode(event.target.value); setStatus('Ready'); }}
+        placeholder="Write your code here..."
+        aria-label="Code editor"
+      />
+      <div style={{ padding: '12px 16px', borderTop: '1px solid #eee8f7' }}>
+        <label htmlFor="playground-stdin" style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+          PROGRAM INPUT (one value per line)
+        </label>
+        <textarea
+          id="playground-stdin"
+          value={stdin}
+          onChange={event => setStdin(event.target.value)}
+          placeholder="Enter input for input() here..."
+          rows={2}
+          style={{ width: '100%', resize: 'vertical', padding: 10, border: '1px solid #e8e0f2', borderRadius: 8, fontFamily: 'monospace' }}
+        />
+      </div>
+      <div className="console-head"><Terminal size={16}/> OUTPUT CONSOLE <span style={{ marginLeft: 'auto', fontWeight: 500 }}>{running ? 'Running' : status}</span></div>
+      <pre className="console-output" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minHeight: 72 }}>{running ? 'Executing your program...' : output}</pre>
+      <div className="demo-note">
+        Python runs with Pyodide and JavaScript runs in a Web Worker. Java, C and C++ need a hosted compiler service and are currently disabled.
+      </div>
+    </div>
+  </>;
+}
 function Profile(){return <><div className="page-title"><div className="eyebrow">YOUR CODING IDENTITY</div><h1>Student <span>profile</span></h1><p>Celebrate your progress and see how far you've come.</p></div><div className="panel profile-card"><div className="profile-cover"/><div className="profile-details"><div className="avatar avatar-large">S</div><div><h2>Student</h2><p>Curious learner · Joined recently</p></div><button className="btn-outline edit-btn" onClick={()=>alert('Profile editing can be connected to your authentication provider.')}>Edit profile</button></div><div className="profile-stat-row"><div><b>18</b><small>Coding sessions</small></div><div><b>32</b><small>Problems solved</small></div><div><b>3 days</b><small>Current streak</small></div></div></div><div className="panel achievements-panel"><h2>Achievements</h2><div className="badge-grid"><div>🌱<b>First Steps</b><small>Started learning</small></div><div>⚡<b>Quick Learner</b><small>Finished 5 lessons</small></div><div>🏆<b>Problem Solver</b><small>Solved 10 problems</small></div></div></div></>}
 function Auth(){const [mode,setMode]=useState('login');const [email,setEmail]=useState('');const [name,setName]=useState('');const [message,setMessage]=useState('');return <div className="auth-screen"><div className="auth-card"><div className="brand auth-brand"><div className="brand-mark"><Code2/></div><span>code<span className="brand-accent">buddy</span></span></div><div className="eyebrow">YOUR CODING JOURNEY STARTS HERE</div><h1>{mode==='login'?'Welcome back':mode==='register'?'Create your account':'Reset your password'}</h1><p>{mode==='login'?'Sign in to continue learning with your AI tutor.':'A little progress every day adds up.'}</p>{mode==='register'&&<input className="input" placeholder="Your name" value={name} onChange={e=>setName(e.target.value)}/>}<input className="input" type="email" placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)}/>{mode!=='forgot'&&<input className="input" type="password" placeholder="Password"/>}<button className="btn-primary auth-submit" onClick={()=>{if(!email.includes('@')){setMessage('Please enter a valid email address.');return}localStorage.setItem('studentEmail',email);if(name)localStorage.setItem('studentName',name);setMessage(mode==='forgot'?'Demo mode: password reset would be sent by your auth provider.':'Demo sign-in successful! Your dashboard is ready.')}}>{mode==='login'?'Sign in':mode==='register'?'Create account':'Send reset link'}</button>{message&&<div className="inline-feedback">{message}</div>}<div className="auth-links"><button onClick={()=>setMode(mode==='forgot'?'login':'forgot')}>{mode==='forgot'?'Back to sign in':'Forgot password?'}</button><span>·</span><button onClick={()=>setMode(mode==='register'?'login':'register')}>{mode==='register'?'Sign in':'Create account'}</button></div><small className="demo-label">DEMO AUTHENTICATION · CONNECT FIREBASE AUTH FOR PRODUCTION</small></div></div>}
 export default function App(){const [authenticated,setAuthenticated]=useState(true);useEffect(()=>{document.title='CodeBuddy — AI Code Tutor'},[]);if(!authenticated)return <Auth/>;return <Layout><Routes><Route path="/" element={<Dashboard/>}/><Route path="/dashboard" element={<Dashboard/>}/><Route path="/tutor" element={<Tutor/>}/><Route path="/learn" element={<Learn/>}/><Route path="/practice" element={<Practice/>}/><Route path="/playground" element={<Playground/>}/><Route path="/profile" element={<Profile/>}/><Route path="/login" element={<Auth/>}/><Route path="*" element={<Dashboard/>}/></Routes><footer className="footer">Made for curious minds <span>♥</span> · CodeBuddy AI Tutor</footer></Layout>}
