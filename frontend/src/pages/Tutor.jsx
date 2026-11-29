@@ -85,6 +85,86 @@ function makeJavascriptPreview(code, token) {
     <\\/script></body></html>`;
 }
 
+
+function escapeHtml(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function inlineMarkdown(value) {
+  return escapeHtml(value)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\*])\*([^*]+)\*/g, '$1<em>$2</em>');
+}
+
+function renderMarkdown(content) {
+  const lines = String(content || '').replace(/\r\n/g, '\n').split('\n');
+  const html = [];
+  let paragraph = [];
+  let list = [];
+  let listType = '';
+  let code = [];
+  let inCode = false;
+  let codeLanguage = '';
+
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      html.push(`<p>${paragraph.map(inlineMarkdown).join('<br/>')}</p>`);
+      paragraph = [];
+    }
+  };
+  const flushList = () => {
+    if (list.length) {
+      const tag = listType === 'ol' ? 'ol' : 'ul';
+      html.push(`<${tag}>${list.map(item => `<li>${inlineMarkdown(item)}</li>`).join('')}</${tag}>`);
+      list = [];
+      listType = '';
+    }
+  };
+
+  for (const line of lines) {
+    const fence = line.match(/^\s*```([\w+-]*)\s*$/);
+    if (fence) {
+      if (!inCode) {
+        flushParagraph(); flushList();
+        inCode = true;
+        codeLanguage = fence[1] || 'text';
+        code = [];
+      } else {
+        html.push(`<pre class="ai-code-block"><div class="ai-code-language">${escapeHtml(codeLanguage)}</div><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+        inCode = false;
+      }
+      continue;
+    }
+    if (inCode) { code.push(line); continue; }
+
+    const heading = line.match(/^(#{1,4})\s+(.+)$/);
+    const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (!line.trim()) { flushParagraph(); flushList(); continue; }
+    if (heading) {
+      flushParagraph(); flushList();
+      const level = Math.min(heading[1].length + 1, 5);
+      html.push(`<h${level}>${inlineMarkdown(heading[2])}</h${level}>`);
+    } else if (bullet || numbered) {
+      flushParagraph();
+      const nextType = numbered ? 'ol' : 'ul';
+      if (listType && listType !== nextType) flushList();
+      listType = nextType;
+      list.push((bullet || numbered)[1]);
+    } else {
+      flushList();
+      paragraph.push(line);
+    }
+  }
+  if (inCode) {
+    html.push(`<pre class="ai-code-block"><div class="ai-code-language">${escapeHtml(codeLanguage)}</div><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+  }
+  flushParagraph(); flushList();
+  return html.join('');
+}
+
 export default function Tutor() {
   const [language, setLanguage] = useState('python');
   const [code, setCode] = useState(starters.python);
@@ -103,6 +183,7 @@ export default function Tutor() {
   const runIdRef = useRef(0);
   const timeoutRef = useRef(null);
   const frameTokenRef = useRef('');
+  const chatEndRef = useRef(null);
 
   useEffect(() => {
     const receiveMessage = (event) => {
@@ -121,13 +202,22 @@ export default function Tutor() {
     };
   }, []);
 
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, busy]);
+
   const submit = async (prompt = task) => {
     if (busy || !prompt.trim()) return;
     recordActivity(true);
+    const history = messages
+      .slice(1) // omit the static welcome message; Gemini history should begin with a user turn
+      .filter((message) => message.role === 'user' || message.role === 'assistant')
+      .slice(-16)
+      .map(({ role, content }) => ({ role, content }));
     setBusy(true);
     setMessages((m) => [...m, { role: 'user', content: prompt }]);
     try {
-      const data = await tutorRequest({ language, code, task: prompt, mode });
+      const data = await tutorRequest({ language, code, task: prompt, mode, history });
       setMessages((m) => [...m, {
         role: 'assistant',
         content: data.response,
@@ -327,7 +417,7 @@ export default function Tutor() {
         <section className="assistant-panel">
           <div className="assistant-head">
             <div className="bot-avatar"><Bot size={20} /></div>
-            <div><b>Your AI Tutor</b><small><i /> Here to help you learn</small></div>
+            <div><b>Your AI Tutor</b><small><i /> Ask me anything</small></div>
             <span className="sparkle-mini"><Sparkles size={17} /></span>
           </div>
           <div className="mode-tabs">
@@ -359,12 +449,15 @@ export default function Tutor() {
                 <div className="chat-avatar">{message.role === 'assistant' ? <Bot size={16} /> : <UserRound size={16} />}</div>
                 <div className="bubble">
                   <div className="bubble-label">{message.role === 'assistant' ? 'AI TUTOR' : 'YOU'}</div>
-                  <p>{message.content}</p>
+                  {message.role === 'assistant'
+                    ? <div className="markdown-content" dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }} />
+                    : <p>{message.content}</p>}
                   {message.source && <small className="source-label">{message.source}</small>}
                 </div>
               </div>
             ))}
-            {busy && <div className="thinking"><LoaderCircle size={16} /> Thinking through your code...</div>}
+            {busy && <div className="thinking"><LoaderCircle size={16} /> CodeBuddy is thinking...</div>}
+            <div ref={chatEndRef} />
           </div>
           <div className="suggestion-row">
             <button onClick={() => submit('Explain the role of each line in my code.')}>Explain each line</button>
@@ -374,7 +467,7 @@ export default function Tutor() {
             event.preventDefault();
             if (task.trim()) submit();
           }}>
-            <textarea value={task} onChange={(event) => setTask(event.target.value)} placeholder="Ask me anything about your code..." rows="2" />
+            <textarea value={task} onChange={(event) => setTask(event.target.value)} placeholder="Message CodeBuddy about anything..." rows="2" />
             <button className="send-btn" disabled={busy || !task.trim()} aria-label="Send"><Send size={17} /></button>
             <div className="input-hint"><Lightbulb size={12} /> Learning tip: Ask “why?” to understand the concept.</div>
           </form>
