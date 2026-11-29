@@ -19,7 +19,7 @@ const starters = {
 const PYODIDE_VERSION = '0.27.7';
 
 function makePythonWorker() {
-  const source = `
+  const source = String.raw`
     let pyodidePromise;
     async function getPyodide() {
       if (!pyodidePromise) {
